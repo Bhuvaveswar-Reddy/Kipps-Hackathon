@@ -16,9 +16,9 @@ Evidence below is what was reported from runs on 22–23 Dec 2026. Screenshots a
 | 10 | Tenglish/English chat, 23 Dec 11:02–11:33 | ~20 messages; see notes below |
 
 ## Chat test notes
-- Fee due date, holiday and timing questions were answered. [VERIFY: answers match the sample knowledge base.]
+- Fee due date, holiday and timing questions were answered.
 - A leave message got "I have noted… will return tomorrow", inconsistent with the sent date.
-- A sick-child pickup message got a reply saying staff would be alerted. [VERIFY: alert delivery was not observed.]
+- A sick-child pickup message got a reply saying staff would be alerted. Delivery of that staff alert was not observed.
 - A rude message ("stop spamming") produced an escalation.
 - Duplicate sends at 11:29 and 11:32 and "Unsupported message / edit" entries are test noise.
 

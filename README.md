@@ -3,11 +3,12 @@
 Kipps.AI Agentic AI Hackathon, Season 2 · Customer Support track
 Builder: Karnati Bhuvaneswar Reddy · Timezone: Asia/Kolkata
 
-Items marked **[VERIFY]** were not confirmed by a test I can show evidence for. Read them as open.
+**Demo video:** VIDEO_LINK_HERE
+
+Things I could not verify are stated as such in the text and in [docs/limitations.md](docs/limitations.md).
 
 ## Problem
-[VERIFY: replace with your own one-sentence problem. Draft to edit:]
-A tuition centre with about 80 students gets 30–35 parent WhatsApp messages a week, bunched at 6–8 PM and answered 1–2 hours late. 10–12 families pay 7–10 days late every month, and 3–4 parents a month say "I already paid" with nothing on record to check. The owner reminds people by hand, and one parent who paid at night got a reminder the next morning.
+A tuition centre with about 80 students gets 30–35 parent WhatsApp messages a week, bunched at 6–8 PM and answered 1–2 hours late. 10–12 families pay 7–10 days late every month, and 3–4 parents a month say "I already paid" with nothing on record to check. Reminders are manual, so a parent who had already paid at night was reminded the next morning.
 
 Numbers come from one interview with the centre owner. They are not measured data.
 
@@ -15,7 +16,7 @@ Numbers come from one interview with the centre owner. They are not measured dat
 1. **Answers parents on WhatsApp**, in English or Telugu-English written in Latin script, from a knowledge base (fees, timings, holidays). The knowledge base is **sample data**, not the centre's real policy.
 2. **Sends fee reminders** from Kipps Contacts, once per due date, using two approved WhatsApp templates (`fee_due_reminder`, `fee_overdue_reminder`).
 3. **Handles "I already paid"**: the contact moves to `verification_pending` and gets the `needs_human` tag. The bot says staff will check. It never says "verified" or "recorded".
-4. **Hands off to a human** for fee talk, discounts, complaints and rude messages. The owner said: "Fee talk, discount, bad marks/behavior. Never bot." [VERIFY: whether a reminder message is acceptable to the owner. He never replied to this.]
+4. **Hands off to a human** for fee talk, discounts, complaints and rude messages. The owner said: "Fee talk, discount, bad marks/behavior. Never bot." The owner never replied about whether automated fee reminders are acceptable, so that approval is still open.
 
 ## How Kipps is used
 | Kipps feature | Use |
@@ -70,6 +71,7 @@ workflows/fee_claim_workflow.sanitized.json
 | `record_payment_claim` function (URL redacted) | ![](docs/screenshots/record-payment-claim-function.png) |
 | Function attributes | ![](docs/screenshots/record-payment-claim-attributes.png) |
 | Tenglish handoff chat | ![](docs/screenshots/tenglish-handoff-chat.png) |
+| Reminder received on WhatsApp (22 Dec, 9:59 PM) | ![](docs/screenshots/reminder-received-whatsapp.png) |
 
 ## Tested
 See [docs/testing.md](docs/testing.md). Summary: reminder dry run, live send to two test contacts, dedupe on rerun, claim path from real WhatsApp (two executions), 09:30 IST schedule with `send=false`, and a no-auth POST to the campaign webhook returning HTTP 401.

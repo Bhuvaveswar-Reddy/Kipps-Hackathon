@@ -9,5 +9,5 @@
 7. **Sample knowledge base.** Answers about fees, timings and holidays are not the centre's real policy.
 8. **Test parents were friends**, not real parents.
 9. **Owner approval open.** The owner never confirmed fee reminders are acceptable ("fee talk: never bot").
-10. **Handoff is not fully verified.** [VERIFY: where the staff alert lands, whether the bot stays silent after handoff, and the Human handovers count.] A leave-message reply said "I have noted… will return tomorrow", which is inconsistent with the date it was sent.
+10. **Handoff is not fully verified.** Not verified: where the staff alert lands, whether the bot stays silent after handoff, and the Human handovers count. A leave-message reply said "I have noted… will return tomorrow", which is inconsistent with the date it was sent.
 11. **Second WhatsApp login** on the connected number triggered a 999-credit charge with no amount shown upfront. Kipps restored it. Personal WhatsApp on that number is disabled.
