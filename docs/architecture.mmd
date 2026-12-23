@@ -1,0 +1,15 @@
+flowchart LR
+  P([Parent on WhatsApp]) -->|question or I paid| A[Kipps WhatsApp Agent<br/>sample knowledge base]
+  A -->|answer| P
+  A -->|payment claim| F[Kipps API Function<br/>record_payment_claim]
+  F -->|secret-path webhook| N2[n8n: Fee_Claim]
+  N2 -->|match phone + student| C[(Kipps Contacts CRM)]
+  N2 -->|fee_status=verification_pending<br/>tag needs_human| C
+  A -->|discount / complaint / rude| H[Human handoff<br/>Inbox MANUAL mode]
+  S([n8n schedule 09:30 IST]) --> N1[n8n: Reminder Workflow]
+  N1 -->|GET contacts| C
+  N1 -->|route: due / overdue / skip| G{send gate}
+  G -->|send=true| W[Kipps campaign webhook<br/>one per template]
+  W --> T[WhatsApp template<br/>fee_due / fee_overdue]
+  T --> P
+  N1 -->|stamp stage + last_reminder| C

@@ -1,0 +1,327 @@
+{
+  "name": "Reminder Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        96
+      ],
+      "id": "b759470f-6d7d-44b9-9d9f-be7ac323045d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "51bfdf05-2786-4de9-8cc2-28a5c3a0d95b",
+              "name": "send",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "3843e2b1-4168-4d64-bc4b-911484973b8b",
+              "name": "run_date",
+              "value": "={{ $json.timestamp.slice(0, 10) }}",
+              "type": "string"
+            },
+            {
+              "id": "d71d057e-af97-4bbb-a71d-df23e380cd7d",
+              "name": "due_webhook_url",
+              "value": "https://backend.kipps.ai/campaign/webhook/<CAMPAIGN_ID_DUE>/dndnode_1/inbound/",
+              "type": "string"
+            },
+            {
+              "id": "b0f0c08e-5eb8-48d4-a668-34fd6a95d6e5",
+              "name": "overdue_webhook_url",
+              "value": "https://backend.kipps.ai/campaign/webhook/<CAMPAIGN_ID_OVERDUE>/dndnode_1/inbound/",
+              "type": "string"
+            },
+            {
+              "id": "a5054e30-a3a7-4ff0-831c-aa4752919651",
+              "name": "kipps_contacts_url",
+              "value": "https://backend.kipps.ai/api/v1/contacts/contacts/",
+              "type": "string"
+            },
+            {
+              "id": "b642633c-5057-44f8-ae2e-3a5d81dce2fb",
+              "name": "kipps_contact_base_url",
+              "value": "https://backend.kipps.ai/api/v1/contacts/contacts",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        96
+      ],
+      "id": "46e70d07-7e12-4b79-81a3-1ea1b3e650df",
+      "name": "Config"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').item.json.kipps_contacts_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "page_size",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        96
+      ],
+      "id": "829d879b-706b-4903-8db3-b362d7ff5298",
+      "name": "Get Kipps Contacts",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\n\nconst istFormatter = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'Asia/Kolkata',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n});\n\nconst rawRunDate = String(cfg.run_date ?? '').trim();\nconst runDateStr = /^\\d{4}-\\d{2}-\\d{2}$/.test(rawRunDate)\n  ? rawRunDate\n  : istFormatter.format(new Date());\n\nconst runDate = new Date(`${runDateStr}T00:00:00+05:30`);\nconst msPerDay = 86400000;\n\nconst pages = $input.all().map((i) => i.json ?? {});\nconst contacts = pages.flatMap((pageObj) => {\n  if (Array.isArray(pageObj)) return pageObj;\n  if (Array.isArray(pageObj.results)) return pageObj.results;\n  if (Array.isArray(pageObj.data)) return pageObj.data;\n  return [];\n});\n\nconst totalContacts = contacts.length;\n\nfunction extractCustomFields(data) {\n  const cf = data.custom_fields || data.customFields || {};\n  if (Array.isArray(cf)) {\n    return Object.fromEntries(\n      cf.map((entry) => [entry.name ?? entry.key, entry.value])\n    );\n  }\n  return cf;\n}\n\nfunction extractTags(data) {\n  const raw = data.tags ?? [];\n  if (!Array.isArray(raw)) return [];\n  return raw\n    .map((t) => (typeof t === 'string' ? t : (t?.name ?? t?.tag ?? '')))\n    .map((s) => String(s).toLowerCase().trim())\n    .filter(Boolean);\n}\n\nconst knownStatuses = new Set(['pending', 'overdue', 'paid', 'verification_pending']);\n\nreturn contacts.map((data, idx) => {\n  const cf = extractCustomFields(data);\n  const tags = extractTags(data);\n\n  const contactId = String(data.id ?? data.contact_id ?? data._id ?? '').trim();\n  const firstName = String(data.first_name ?? '').trim();\n  const lastName = String(data.last_name ?? '').trim();\n  const fullName =\n    `${firstName} ${lastName}`.trim() || String(data.name ?? '').trim();\n  const phone = String(data.phone_number ?? data.phone ?? '').trim();\n  const source = String(data.source ?? '').toUpperCase().trim();\n\n  const stage = String(cf.stage ?? data.stage ?? '').toLowerCase().trim();\n  const status = String(cf.fee_status ?? data.fee_status ?? '')\n    .toLowerCase()\n    .trim();\n  const dueDateStr = String(cf.fee_due_date ?? data.fee_due_date ?? '').trim();\n  const lastReminder = String(\n    cf.last_reminder ?? data.last_reminder ?? ''\n  ).trim();\n  const studentList = String(cf.student_list ?? data.student_list ?? '').trim();\n  const rawFee = cf.fee_amount ?? data.fee_amount ?? '';\n  const feeAmount =\n    rawFee === null || rawFee === undefined ? '' : String(rawFee).trim();\n\n  const base = {\n    contact_id: contactId,\n    name: fullName,\n    phone,\n    source,\n    stage,\n    status,\n    due_date: dueDateStr,\n    run_date: runDateStr,\n    last_reminder: lastReminder,\n    student_list: studentList,\n    fee_amount: feeAmount,\n    total_contacts: totalContacts,\n    contacts_processed: idx + 1,\n    send_enabled: Boolean(cfg.send),\n  };\n\n  if (!contactId || !phone) {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'missing_contact_or_phone',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (tags.includes('needs_human') || stage === 'human_handling' || stage === 'handoff') {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'human_handling',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (source === 'WHATSAPP' && !status && !dueDateStr) {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'whatsapp_no_fee_fields',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (!status || !knownStatuses.has(status)) {\n    return {\n      json: {\n        ...base,\n        action: 'needs_attention',\n        reason: `unknown_fee_status_${status || 'empty'}`,\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (status === 'verification_pending') {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'status_verification_pending',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (status === 'paid') {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'status_paid',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (!feeAmount || !fullName || !studentList || !dueDateStr) {\n    return {\n      json: {\n        ...base,\n        action: 'needs_attention',\n        reason: 'missing_required_fee_fields',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDateStr)) {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: 'invalid_or_missing_due_date',\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  const dueDate = new Date(`${dueDateStr}T00:00:00+05:30`);\n  const diffDays = Math.round((dueDate - runDate) / msPerDay);\n\n  let candidateKey = null;\n  let campaign = null;\n  let webhookUrl = null;\n  let reason = null;\n\n  if (diffDays >= 0 && diffDays <= 2) {\n    candidateKey = `due_${dueDateStr}`;\n    campaign = 'fee_due_reminder';\n    webhookUrl = cfg.due_webhook_url;\n    reason = diffDays === 0 ? 'due_today' : `due_in_${diffDays}_days`;\n  } else if (diffDays <= -5) {\n    candidateKey = `overdue_${dueDateStr}`;\n    campaign = 'fee_overdue_reminder';\n    webhookUrl = cfg.overdue_webhook_url;\n    reason = `overdue_${Math.abs(diffDays)}_days`;\n  } else {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: `outside_window_diff_${diffDays}`,\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  if (lastReminder === candidateKey) {\n    return {\n      json: {\n        ...base,\n        action: 'skip',\n        reason: `already_sent_${candidateKey}`,\n        campaign: null,\n        webhook_url: null,\n      },\n    };\n  }\n\n  return {\n    json: {\n      ...base,\n      candidate_key: candidateKey,\n      action: cfg.send ? 'send' : 'would_send',\n      reason,\n      campaign,\n      webhook_url: webhookUrl,\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "a7f63cf6-9365-4875-9406-e3105f838ac8",
+      "name": "Normalize & Route"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d9417054-24c3-43bd-9d1e-6fe0d978067a",
+              "leftValue": "={{ $('Config').first().json.send }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "81a501f5-0e21-4c8a-aa4e-ff25bbad3984",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        96
+      ],
+      "id": "b372e391-26f0-4aa1-affb-f98786ea63d8",
+      "name": "Send Gate"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.webhook_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ phone: $json.phone, name: $json.name, student_list: $json.student_list, fee_amount: $json.fee_amount, due_date: $json.due_date, campaign: $json.campaign }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "0044d6d0-3f15-4f15-9a80-f6a48ff07fd3",
+      "name": "Trigger Campaign Webhook",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Config').first().json.kipps_contact_base_url }}/{{ $json.contact_id }}/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"custom_fields\": {\n    \"stage\": \"fee_reminder_sent\",\n    \"last_reminder\": \"{{ $json.candidate_key }}\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1536,
+        0
+      ],
+      "id": "5347c5d1-9068-45b6-a44c-0f227cc38fac",
+      "name": "Update Stage",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const acceptedStatuses = new Set(['accepted', 'queued', 'sent']);\nconst gateItems = $('Send Gate').all();\nconst passed = [];\n\nfor (const item of $input.all()) {\n  const json = item.json ?? {};\n  const status = String(json.status ?? json.state ?? '').toLowerCase().trim();\n\n  const hasError = Boolean(json.error);\n  const explicitFail =\n    json.accepted === false || json.success === false || json.ok === false;\n  const explicitlyAccepted =\n    acceptedStatuses.has(status) ||\n    json.accepted === true ||\n    json.success === true ||\n    json.ok === true;\n\n  if (!hasError && !explicitFail && explicitlyAccepted) {\n    const pairedIndex =\n      typeof item.pairedItem === 'object' ? item.pairedItem?.item : item.pairedItem;\n    const gateJson =\n      typeof pairedIndex === 'number' ? (gateItems[pairedIndex]?.json ?? {}) : {};\n\n    const contactId = String(json.contact_id ?? gateJson.contact_id ?? '').trim();\n    const candidateKey = String(\n      json.candidate_key ?? gateJson.candidate_key ?? ''\n    ).trim();\n\n    if (!contactId || !candidateKey) continue;\n\n    passed.push({\n      json: {\n        ...json,\n        contact_id: contactId,\n        candidate_key: candidateKey,\n        delivery_checked_at: new Date().toISOString(),\n      },\n    });\n  }\n}\n\nreturn passed;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "326c8489-89ab-4215-9f92-9255d021186b",
+      "name": "Delivery Check"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Kipps Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Kipps Contacts": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Route": {
+      "main": [
+        [
+          {
+            "node": "Send Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Gate": {
+      "main": [
+        [
+          {
+            "node": "Trigger Campaign Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Campaign Webhook": {
+      "main": [
+        [
+          {
+            "node": "Delivery Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delivery Check": {
+      "main": [
+        [
+          {
+            "node": "Update Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "7f93ae8e-757f-403a-ade0-ff7fc9413cce",
+  "meta": {
+    "instanceId": "<INSTANCE_ID>"
+  },
+  "nodeGroups": [],
+  "id": "<WORKFLOW_ID>",
+  "tags": []
+}

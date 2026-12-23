@@ -1,0 +1,319 @@
+{
+  "name": "Fee_Claim",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "<CLAIM_WEBHOOK_PATH_SECRET>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        32,
+        48
+      ],
+      "id": "f1f96f38-5daa-46a4-9394-18e0f197fd0b",
+      "name": "Webhook",
+      "webhookId": "<WEBHOOK_ID>"
+    },
+    {
+      "parameters": {
+        "url": "https://backend.kipps.ai/api/v1/contacts/contacts/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "page_size",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        48
+      ],
+      "id": "c0aeab6f-0d7d-4319-a5ba-cba7f8bfdbdf",
+      "name": "Lookup Contact",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Code').first().json;\nconst response = $input.first().json;\nconst contacts = Array.isArray(response)\n  ? response\n  : (response.results ?? response.data ?? []);\n\nconst last10 = (v) => String(v || \"\").replace(/\\D/g, \"\").slice(-10);\nconst incomingPhone = last10(parsed.phone);\nconst incomingStudent = String(parsed.student_candidate || \"\").trim().toLowerCase();\n\nfunction extractCustomFields(data) {\n  const cf = data.custom_fields || data.customFields || {};\n  if (Array.isArray(cf)) {\n    return Object.fromEntries(\n      cf.map((entry) => [entry.name ?? entry.key, entry.value])\n    );\n  }\n  return cf;\n}\n\nconst eligibleContacts = contacts.filter((c) => {\n  const cf = extractCustomFields(c);\n  const feeStatus = String(cf.fee_status ?? c.fee_status ?? \"\").trim().toLowerCase();\n  return feeStatus.length > 0;\n});\n\nconst exactMatch = eligibleContacts.find((c) => {\n  const cf = extractCustomFields(c);\n  const cPhone = last10(c.phone ?? c.phone_number ?? \"\");\n  const phoneOk = incomingPhone.length === 10 && cPhone === incomingPhone;\n\n  const rawList = String(cf.student_list ?? \"\");\n  const students = rawList\n    .split(/[,;/]+/)\n    .map((s) => s.trim().toLowerCase())\n    .filter(Boolean);\n  const studentOk = Boolean(incomingStudent) && students.includes(incomingStudent);\n\n  return phoneOk && studentOk;\n});\n\nconst phoneOnlyContact = !exactMatch && incomingPhone.length === 10\n  ? (eligibleContacts.find((c) => last10(c.phone ?? c.phone_number ?? \"\") === incomingPhone)\n     ?? contacts.find((c) => last10(c.phone ?? c.phone_number ?? \"\") === incomingPhone))\n  : null;\n\nconst target = exactMatch ?? phoneOnlyContact ?? null;\nconst existingTags = Array.isArray(target?.tags) ? target.tags : [];\nconst mergedTags = Array.from(new Set([...existingTags, \"needs_human\"]));\n\nreturn [{\n  json: {\n    matched: Boolean(exactMatch),\n    phone_exists: Boolean(phoneOnlyContact),\n    contact_id: target?.id ?? null,\n    existing_tags: existingTags,\n    merged_tags: mergedTags,\n    claim_text: parsed.claim_text,\n    claimed_amount: parsed.claimed_amount,\n    claimed_date: parsed.claimed_date\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        48
+      ],
+      "id": "294b459a-a0e4-4bc7-8e32-336f1d22b168",
+      "name": "Match Contact"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "23e9ef20-a7f8-4645-a7fa-a74a08d2238b",
+              "leftValue": "={{ $json.matched }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        928,
+        48
+      ],
+      "id": "57ca020a-ff1e-4561-9fcd-b12e2a883fd7",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://backend.kipps.ai/api/v1/contacts/contacts/{{ $('Match Contact').first().json.contact_id }}/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  custom_fields: {\n    fee_status: \"verification_pending\",\n    stage: \"payment_claim_review\",\n    payment_proof: [\n      \"amount=\" + ($(\"Code\").first().json.claimed_amount || \"\"),\n      \"date=\" + ($(\"Code\").first().json.claimed_date || \"\"),\n      \"text=\" + ($(\"Code\").first().json.claim_text || \"\")\n    ].join(\" | \")\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        32
+      ],
+      "id": "73cf59bc-a35c-43b3-ad86-ea654c63cbac",
+      "name": "Mark Verification Pending",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.body ?? $input.first().json ?? {};\nconst text = String(raw.claim_text ?? raw.message ?? \"\");\n\nconst phoneMatch =\n  raw.phone || text.match(/\\b(?:91)?[6-9]\\d{9}\\b/)?.[0] || \"\";\nconst amountMatch =\n  raw.claimed_amount || text.match(/\\b\\d{3,6}\\b/)?.[0] || \"\";\nconst parts = text.split(\",\").map((s) => s.trim()).filter(Boolean);\n\nconst studentCandidate = String(\n  raw.student_name ?? raw.student_candidate ?? parts[2] ?? \"\"\n).trim();\n\nreturn [{\n  json: {\n    phone: phoneMatch,\n    claim_text: text,\n    claimed_amount: amountMatch,\n    claimed_date: raw.claimed_date || \"\",\n    parent_candidate: String(raw.parent_name ?? parts[1] ?? \"\").trim(),\n    student_candidate: studentCandidate\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        48
+      ],
+      "id": "ffc68b96-a017-4903-8755-54d6e394bcae",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://backend.kipps.ai/api/v1/contacts/contacts/{{ $('Match Contact').first().json.contact_id }}/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  tags: $('Match Contact').first().json.merged_tags\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1312,
+        176
+      ],
+      "id": "24879233-06aa-48d3-a7b2-deb0b3bffa1b",
+      "name": "Tag Needs Human",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "<CREDENTIAL_ID>",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f97aad07-7470-43e4-9636-7fc414b45d37",
+              "leftValue": "={{ $('Match Contact').first().json.phone_exists }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "7eb7cf7a-46f4-4cc9-9506-a0a5e9434cdd",
+              "leftValue": "={{ $('Match Contact').first().json.contact_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1104,
+        192
+      ],
+      "id": "64267d22-5d87-44d9-8929-eb5e2ce00f9b",
+      "name": "If1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1312,
+        304
+      ],
+      "id": "bd681670-1c0c-477f-9e0f-df3e42c15a0c",
+      "name": "No Operation, do nothing"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Contact": {
+      "main": [
+        [
+          {
+            "node": "Match Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Contact": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Mark Verification Pending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Lookup Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Tag Needs Human",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Needs Human": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ee028c40-dd94-4f47-ba00-e02de58f69f7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "<INSTANCE_ID>"
+  },
+  "nodeGroups": [],
+  "id": "<WORKFLOW_ID>",
+  "tags": []
+}
