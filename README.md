@@ -61,6 +61,16 @@ workflows/fee_claim_workflow.sanitized.json
 4. Create the Contacts custom fields listed above.
 5. Run the Reminder Workflow manually with `send=false`. Read the output table. Set `send=true` only for test contacts.
 
+## Screenshots
+| | |
+|---|---|
+| Reminder Workflow | ![](docs/screenshots/reminder-workflow-canvas.png) |
+| Fee_Claim workflow | ![](docs/screenshots/fee-claim-workflow-canvas.png) |
+| Contacts custom fields | ![](docs/screenshots/contacts-custom-fields.png) |
+| `record_payment_claim` function (URL redacted) | ![](docs/screenshots/record-payment-claim-function.png) |
+| Function attributes | ![](docs/screenshots/record-payment-claim-attributes.png) |
+| Tenglish handoff chat | ![](docs/screenshots/tenglish-handoff-chat.png) |
+
 ## Tested
 See [docs/testing.md](docs/testing.md). Summary: reminder dry run, live send to two test contacts, dedupe on rerun, claim path from real WhatsApp (two executions), 09:30 IST schedule with `send=false`, and a no-auth POST to the campaign webhook returning HTTP 401.
 
