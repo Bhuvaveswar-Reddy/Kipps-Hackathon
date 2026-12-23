@@ -3,7 +3,7 @@
 Kipps.AI Agentic AI Hackathon, Season 2 · Customer Support track
 Builder: Karnati Bhuvaneswar Reddy · Timezone: Asia/Kolkata
 
-**Demo video:** VIDEO_LINK_HERE
+**Demo video:** https://drive.google.com/drive/folders/187iDVWQNlm-Fo2syV7u4dHVFs5fplfWw?usp=sharing
 
 Things I could not verify are stated as such in the text and in [docs/limitations.md](docs/limitations.md).
 
